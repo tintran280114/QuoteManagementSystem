@@ -2,6 +2,7 @@ import { useState, useContext, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/auth-context";
 import apiService from "../services/api";
+import ambLogo from "../assets/amb-logo.png";
 
 // Eye toggle SVGs
 const EyeIcon = () => (
@@ -131,32 +132,27 @@ export const Login = () => {
 
   return (
     <div className="login-split-container fade-in">
-      {/* Left pane: Warehouse blueprint backdrop with translucent text card */}
       <div className="login-left-pane">
+        <div className="login-packaging-lines" aria-hidden="true"></div>
         <div className="login-brand-card">
-          <div style={{ marginBottom: "2rem" }}>
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#799dd6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="22" y1="10" x2="2" y2="10"></line>
-              <path d="M12 22V2l10 8H2z"></path>
-            </svg>
+          <div className="login-hero-logo-tile">
+            <img src={ambLogo} alt="AMB Packaging" />
+          </div>
+          <div className="login-brand-kicker">
+            Corrugated quote portal
           </div>
           <h1 className="login-brand-title" style={{ color: "white" }}>
-            Optimizing Packaging<br />Operations Globally.
+            Packaging quotes, packed neatly.
           </h1>
           <p className="login-brand-desc">
-            Streamline your quoting process, manage complex orders, and track real-time inventory with the enterprise-grade management suite.
+            The No.1 Manufacturer & Supplier for Corrugated Packaging Solutions in Singapore
           </p>
         </div>
       </div>
 
-      {/* Right pane: Figma centered form without white box border */}
       <div className="login-right-pane">
-        {/* Top Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="22" y1="10" x2="2" y2="10"></line>
-            <path d="M12 22V2l10 8H2z"></path>
-          </svg>
+        <div className="login-logo-lockup">
+          <img className="login-logo-image" src={ambLogo} alt="AMB Packaging" />
           <div>
             <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "#001e40", margin: 0, lineHeight: 1.1 }}>AMB PACKAGING</h2>
             <p style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>
@@ -165,10 +161,10 @@ export const Login = () => {
           </div>
         </div>
 
-        {/* Form content wrapper */}
         <div className="login-right-content-wrapper">
-          <div style={{ marginBottom: "1.5rem" }}>
-            <center><h3 style={{ fontSize: "1.5rem", fontWeight: 700, color: "#001e40", marginBottom: "4px" }}>Welcome Back</h3></center>
+          <div className="login-form-heading">
+            <span>Sales Workspace</span>
+            <h3>Welcome Back</h3>
           </div>
 
           {error && (
@@ -232,9 +228,8 @@ export const Login = () => {
 
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary login-submit-btn"
               disabled={loading || retryTime > 0}
-              style={{ width: "100%", padding: "0.85rem", fontSize: "0.95rem", display: "flex", justifyContent: "center", alignItems: "center", gap: "0.5rem" }}
             >
               {loading ? (
                 "Signing In..."
@@ -256,11 +251,10 @@ export const Login = () => {
           </div>
         </div>
 
-        {/* Footer of the right pane matching Figma exactly */}
         <div className="login-right-footer">
           <div className="login-footer-status">
             <span className="login-status-dot"></span>
-            <span>Staging Environment v1.0 - Auth Stub Demo Mode</span>
+            <span>Secure Quote Management</span>
           </div>
           <div className="login-footer-links">
             <a href="#" onClick={(e) => e.preventDefault()}>Privacy Policy</a>

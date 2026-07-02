@@ -1772,19 +1772,24 @@ p {
   }
 }
 
-/* Figma 100% Matching Split Login Styles */
+/* AMB branded split login */
+.login-split-container {
+  background: #ffffff;
+}
+
 .login-left-pane {
   width: 58%;
-  background-image: url('./assets/login_bg.png');
+  background-image: url('./assets/amb-login-background.png');
   background-size: cover;
-  background-position: center;
+  background-position: 52% center;
   color: #ffffff;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 5rem;
+  padding: clamp(2rem, 4.5vw, 5rem);
   text-align: left;
   position: relative;
+  overflow: hidden;
 }
 
 .login-left-pane::before {
@@ -1794,21 +1799,142 @@ p {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(135deg, rgba(0, 30, 64, 0.85) 0%, rgba(0, 51, 102, 0.6) 100%);
+  background:
+    linear-gradient(90deg, rgba(0, 30, 64, 0.72) 0%, rgba(0, 30, 64, 0.36) 48%, rgba(0, 30, 64, 0.08) 100%),
+    linear-gradient(180deg, rgba(0, 30, 64, 0.08) 0%, rgba(0, 30, 64, 0.5) 100%);
   z-index: 1;
 }
 
+.login-left-pane::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28%;
+  background: linear-gradient(180deg, rgba(0, 30, 64, 0) 0%, rgba(0, 30, 64, 0.58) 100%);
+  z-index: 1;
+}
+
+.login-packaging-lines {
+  position: absolute;
+  left: clamp(1.5rem, 4vw, 4.5rem);
+  right: clamp(1.5rem, 4vw, 4.5rem);
+  bottom: clamp(2rem, 4vw, 4.25rem);
+  height: 86px;
+  z-index: 2;
+  opacity: 0.46;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.18) 0,
+      rgba(255, 255, 255, 0.18) 1px,
+      transparent 1px,
+      transparent 13px
+    );
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
+.login-brand-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #9ec5ff;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 1rem;
+}
+
 .login-brand-card {
-  max-width: 520px;
-  background: rgba(0, 30, 64, 0.45);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 3rem;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  width: min(470px, 100%);
+  background: rgba(0, 30, 64, 0.56);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  border: 1px solid rgba(158, 197, 255, 0.3);
+  padding: clamp(1.65rem, 3vw, 2.35rem);
+  border-radius: 8px;
+  box-shadow: 0 22px 54px rgba(0, 15, 36, 0.32);
   z-index: 2;
   position: relative;
+  overflow: hidden;
+}
+
+.login-brand-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 1.35rem;
+  right: 1.35rem;
+  height: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 1px solid rgba(158, 197, 255, 0.18);
+  pointer-events: none;
+}
+
+.login-brand-card::after {
+  content: '';
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  width: 82px;
+  height: 34px;
+  opacity: 0.28;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #ffffff 0,
+      #ffffff 2px,
+      transparent 2px,
+      transparent 6px
+    );
+  pointer-events: none;
+}
+
+.login-hero-logo-tile {
+  width: 92px;
+  height: 56px;
+  border-radius: 5px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24);
+  margin-bottom: 1.65rem;
+}
+
+.login-hero-logo-tile img {
+  width: 66px;
+  height: auto;
+  display: block;
+}
+
+.login-brand-title {
+  max-width: 420px;
+  font-size: clamp(2rem, 3vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: 0;
+  margin-bottom: 1.35rem;
+}
+
+.login-brand-desc {
+  color: #9ec5ff;
+  font-size: clamp(0.95rem, 1.05vw, 1.04rem);
+  font-weight: 600;
+  line-height: 1.58;
+  max-width: 390px;
+}
+
+.login-logo-lockup {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.login-logo-image {
+  width: 70px;
+  height: auto;
+  display: block;
 }
 
 .login-right-pane {
@@ -1817,9 +1943,20 @@ p {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 3.5rem 4.5rem;
+  padding: clamp(2rem, 4vw, 4.5rem) clamp(2rem, 4.2vw, 5rem);
   min-height: 100vh;
   box-sizing: border-box;
+  position: relative;
+}
+
+.login-right-pane::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(0, 51, 102, 0.04), rgba(0, 51, 102, 0.18), rgba(0, 51, 102, 0.04));
 }
 
 .login-right-content-wrapper {
@@ -1827,6 +1964,39 @@ p {
   max-width: 420px;
   width: 100%;
   text-align: left;
+  align-self: center;
+}
+
+.login-form-heading {
+  text-align: center;
+  margin-bottom: 1.7rem;
+}
+
+.login-form-heading span {
+  display: inline-flex;
+  color: #799dd6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.45rem;
+}
+
+.login-form-heading h3 {
+  color: #001e40;
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.login-submit-btn {
+  width: 100%;
+  min-height: 60px;
+  padding: 0.95rem 1rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  box-shadow: 0 14px 28px rgba(0, 51, 102, 0.2);
 }
 
 .figma-role-grid {
@@ -1894,6 +2064,8 @@ p {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem 1.4rem;
   border-top: 1px solid var(--border-color);
   padding-top: 1.25rem;
   margin-top: 2rem;
@@ -1906,6 +2078,7 @@ p {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 170px;
 }
 
 .login-status-dot {
@@ -1918,7 +2091,10 @@ p {
 
 .login-footer-links {
   display: flex;
-  gap: 1.25rem;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.7rem 1.35rem;
 }
 
 .login-footer-links a {

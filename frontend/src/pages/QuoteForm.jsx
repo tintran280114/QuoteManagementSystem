@@ -141,8 +141,17 @@ const buildClientDetailsFromCustomer = (customer) => ({
   deliveryAddress: customer?.address || "",
 });
 
-const buildItemName = (item) =>
-  `${item.boxStyle || "Corrugated"} ${item.type || "RSC"} carton (${item.dimension || "ID"}, ${item.fluteType || "B"})`;
+const buildItemName = (item) => {
+  const hasSkuDetails = PARAMETER_KEYS.some((key) => String(item?.[key] || "").trim());
+
+  if (!hasSkuDetails) {
+    return "";
+  }
+
+  const label = [item.boxStyle, item.type].filter(Boolean).join(" ") || "Packaging";
+  const dimension = item.dimension ? ` (${item.dimension}${item.fluteType ? `, ${item.fluteType}` : ""})` : "";
+  return `${label} carton${dimension}`;
+};
 
 const buildDefaultQuoteItem = (fieldDefaults) => ({
   id: `sku-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -151,7 +160,23 @@ const buildDefaultQuoteItem = (fieldDefaults) => ({
   name: buildItemName(fieldDefaults),
 });
 
+const buildBlankQuoteItem = () => ({
+  id: `sku-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  ...PARAMETER_KEYS.reduce((accumulator, key) => {
+    accumulator[key] = "";
+    return accumulator;
+  }, {}),
+  quantity: "",
+  name: "",
+});
+
 const getUnitPriceForMoq = (item, moqValue, basePrice = 0.42) => {
+  const hasRequiredSkuDetails = PARAMETER_KEYS.every((key) => String(item?.[key] || "").trim());
+
+  if (!hasRequiredSkuDetails) {
+    return 0;
+  }
+
   let price = basePrice;
 
   price += PRICE_ADJUSTMENTS.boxStyle[item.boxStyle] || 0;
@@ -255,7 +280,7 @@ export const QuoteForm = () => {
             return;
           }
 
-          const nextSelectedCustomerId = quote.customer?.id || nextCustomers[0]?.id || "";
+          const nextSelectedCustomerId = quote.customer?.id || "";
           const nextClientDetails =
             quote.clientDetails ||
             buildClientDetailsFromCustomer(nextCustomers.find((item) => item.id === quote.customer?.id));
@@ -277,11 +302,10 @@ export const QuoteForm = () => {
         } else {
           const quoteResponse = await apiService.getQuotes();
           const nextQuoteCount = (quoteResponse.data || []).length + 1;
-          const defaultCustomer = nextCustomers[0] || null;
           const nextQuoteNumber = `#12${String(nextQuoteCount).padStart(3, "0")}`;
-          const nextSelectedCustomerId = defaultCustomer?.id || "";
-          const nextClientDetails = buildClientDetailsFromCustomer(defaultCustomer);
-          const nextQuoteItems = [buildDefaultQuoteItem(fieldDefaults)];
+          const nextSelectedCustomerId = "";
+          const nextClientDetails = buildClientDetailsFromCustomer(null);
+          const nextQuoteItems = [buildBlankQuoteItem()];
 
           setQuoteNumber(nextQuoteNumber);
           setQuoteStatus("Draft");
@@ -400,8 +424,7 @@ export const QuoteForm = () => {
   };
 
   const addSkuRow = () => {
-    const fieldDefaults = buildFieldDefaults({}, parameterFields);
-    setQuoteItems((currentItems) => [...currentItems, buildDefaultQuoteItem(fieldDefaults)]);
+    setQuoteItems((currentItems) => [...currentItems, buildBlankQuoteItem()]);
   };
 
   const removeSkuRow = (itemId) => {
@@ -430,26 +453,20 @@ export const QuoteForm = () => {
     const hasItemErrors = itemErrors.some((entry) => Object.values(entry).some(Boolean));
 
     return {
-      isValid: !(hasClientErrors || hasItemErrors || !selectedCustomerId),
+      isValid: !(hasClientErrors || hasItemErrors),
       hasClientErrors,
     };
   };
 
   const getOptionLabel = (key, value) => {
     const options = parameterFieldMap[key]?.options || [];
-    return options.find((option) => option.value === value)?.label || value || "N/A";
+    return options.find((option) => option.value === value)?.label || value || "Required";
   };
 
   const handleSave = async (nextStatus) => {
     setSaveError("");
     const status = isResubmission && nextStatus === "Draft" ? "AskedForEdit" : nextStatus;
     const { isValid, hasClientErrors } = validateForm();
-
-    if (!selectedCustomerId) {
-      alert("Please select a customer.");
-      setFormTab("client");
-      return;
-    }
 
     if (!isValid) {
       setFormTab(hasClientErrors ? "client" : "parameters");
@@ -698,7 +715,7 @@ export const QuoteForm = () => {
                       <td style={{ padding: "0.9rem 0.25rem" }}>{getOptionLabel("boardQuality", item.boardQuality)}</td>
                       <td style={{ padding: "0.9rem 0.25rem" }}>{getOptionLabel("colors", item.colors)}</td>
                       <td style={{ padding: "0.9rem 0.25rem" }}>{getOptionLabel("joints", item.joints)}</td>
-                      <td style={{ padding: "0.9rem 0.25rem", textAlign: "right" }}>{item.moq}</td>
+                      <td style={{ padding: "0.9rem 0.25rem", textAlign: "right" }}>{item.moq || "Required"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -717,8 +734,8 @@ export const QuoteForm = () => {
                       alignItems: "center",
                     }}
                   >
-                    <div style={{ fontWeight: 700 }}>SKU {index + 1}: {item.name}</div>
-                    <div>Qty: {new Intl.NumberFormat("en-US").format(item.quantity)}</div>
+                    <div style={{ fontWeight: 700 }}>SKU {index + 1}: {item.name || "Required details"}</div>
+                    <div>Qty: {item.quantity ? new Intl.NumberFormat("en-US").format(item.quantity) : "Required"}</div>
                     <div>Unit: {formatCurrency(item.unitPrice)}</div>
                     <div style={{ textAlign: "right", fontWeight: 700 }}>{formatCurrency(item.lineTotal)}</div>
                   </div>
@@ -1125,6 +1142,7 @@ export const QuoteForm = () => {
                   value={selectedCustomerId}
                   onChange={(event) => handleCustomerChange(event.target.value)}
                 >
+                  <option value="">Manual / New client</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customer.companyName}
@@ -1212,7 +1230,9 @@ export const QuoteForm = () => {
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
                         <div style={{ fontSize: "0.8rem", fontWeight: 800, color: "var(--primary)" }}>SKU {index + 1}</div>
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>{item.name || buildItemName(item)}</div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                          {item.name || buildItemName(item) || "Start by selecting SKU parameters"}
+                        </div>
                       </div>
                       {quoteItems.length > 1 && (
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => removeSkuRow(item.id)}>
@@ -1239,6 +1259,7 @@ export const QuoteForm = () => {
                               boxShadow: hasError ? "0 0 0 1px var(--danger)" : undefined,
                             }}
                           >
+                            <option value="">Select {field.label}</option>
                             {fieldOptions.map((option) => (
                               <option key={`${field.key}-${option.value}`} value={option.value}>
                                 {option.label}
