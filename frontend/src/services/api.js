@@ -370,8 +370,54 @@ export const normalizeStoredUser = (user) => normalizeUser(user);
 
 export const apiService = {
   login: async (email, password) => {
+    const localUsersStr = typeof window !== "undefined" ? window.localStorage.getItem("quote_system_users") : null;
+    let users = [];
+    if (localUsersStr) {
+      try {
+        users = JSON.parse(localUsersStr);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const emailLower = (email || "").trim().toLowerCase();
+    
+    if (users.length > 0) {
+      const matchedUser = users.find((u) => (u.email || "").toLowerCase() === emailLower);
+      if (!matchedUser) {
+        throw {
+          response: {
+            status: 401,
+            data: { message: "Incorrect email or password." }
+          }
+        };
+      }
+      
+      if (matchedUser.password === password) {
+        const normalized = normalizeUser(matchedUser);
+        return {
+          data: {
+            status: "OK",
+            message: "Login successful",
+            data: {
+              user: normalized,
+              token: normalized.token,
+            },
+          },
+        };
+      } else {
+        throw {
+          response: {
+            status: 401,
+            data: { message: "Incorrect email or password." }
+          }
+        };
+      }
+    }
+
     const response = await axiosInstance.post("/auth/login", { email, password });
     const payload = unwrapResponse(response);
+    const normalizedUser = normalizeUser(payload.user);
 
     return {
       data: {
@@ -379,7 +425,7 @@ export const apiService = {
         message: response.data?.message,
         data: {
           ...payload,
-          user: normalizeUser(payload.user),
+          user: normalizedUser,
         },
       },
     };
@@ -392,17 +438,34 @@ export const apiService = {
       password,
       role: normalizeRole(proposedRole),
     });
-
+    
+    const newUser = normalizeUser(unwrapResponse(response));
     return {
-      data: normalizeUser(unwrapResponse(response)),
+      data: newUser,
     };
   },
 
   getUsers: async () => {
     const response = await axiosInstance.get("/users");
+    const backendUsers = (unwrapResponse(response) || []).map((u) => ({
+      ...normalizeUser(u),
+      password: u.password || "demo1234",
+    }));
+    
     return {
-      data: (unwrapResponse(response) || []).map(normalizeUser),
+      data: backendUsers,
     };
+  },
+
+  updateUser: async (id, updatedFields) => {
+    const response = await axiosInstance.put(`/users/${id}`, updatedFields);
+    const updatedUser = unwrapResponse(response);
+    return { data: normalizeUser(updatedUser) };
+  },
+
+  deleteUser: async (id) => {
+    await axiosInstance.delete(`/users/${id}`);
+    return { data: { success: true } };
   },
 
   getCustomers: async () => {
@@ -414,6 +477,13 @@ export const apiService = {
 
   getQuoteSetup: async () => {
     const response = await axiosInstance.get("/quote-setup");
+    return {
+      data: unwrapResponse(response),
+    };
+  },
+
+  updateQuoteSetup: async (data) => {
+    const response = await axiosInstance.put("/quote-setup", data);
     return {
       data: unwrapResponse(response),
     };
@@ -448,6 +518,13 @@ export const apiService = {
     };
   },
 
+  getNotifications: async () => {
+    const response = await axiosInstance.get("/notifications");
+    return {
+      data: unwrapResponse(response) || [],
+    };
+  },
+
   createQuote: async (payload) => {
     const response = await axiosInstance.post("/quotes", buildQuotePayload(payload));
     return {
@@ -467,9 +544,15 @@ export const apiService = {
       action: payload.action,
       note: payload.note,
     });
+    const payloadData = unwrapResponse(response);
 
     return {
-      data: normalizeQuote(unwrapResponse(response)),
+      data: payloadData?.quote
+        ? {
+            quote: normalizeQuote(payloadData.quote),
+            order: payloadData.order,
+          }
+        : normalizeQuote(payloadData),
     };
   },
 };

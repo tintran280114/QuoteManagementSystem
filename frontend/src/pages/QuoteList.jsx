@@ -1,69 +1,183 @@
-import React, { useState, useEffect, useContext } from "react";
-import { Link } from "react-router-dom";
-import { AuthContext } from "../context/AuthContext";
+import { useState, useEffect, useContext, useMemo } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AuthContext } from "../context/auth-context";
 import apiService from "../services/api";
+import StatusBadge from "../components/StatusBadge";
+
+const ROLE_QUEUE_CONFIG = {
+  HOD: {
+    status: "Pending",
+    tabLabel: "HOD Review Queue",
+    title: "HOD Review Queue",
+    helper: "Pending HOD quotes awaiting approval to SC Head queue.",
+  },
+  SC_HEAD: {
+    status: "Processing",
+    tabLabel: "SC Head Queue",
+    title: "SC Head Review Queue",
+    helper: "Pending SC Head quotes awaiting approval to GM queue.",
+  },
+  GM: {
+    status: "PendingApproval",
+    tabLabel: "GM Queue",
+    title: "GM Review Queue",
+    helper: "Pending GM quotes awaiting final approval.",
+  },
+};
+
+const TAB_VIEW_CONFIG = {
+  active_orders: {
+    title: "Active Orders",
+    helper: "Quotes currently moving through HOD, SC Head, or GM approval.",
+    statuses: ["Pending", "Processing", "PendingApproval"],
+    emptyMessage: "No active approval orders found.",
+  },
+  quotes: {
+    title: "Quotes List",
+    excludeStatuses: ["Rejected", "AskedForEdit"],
+    emptyMessage: "No live quotes found.",
+  },
+  upcoming: {
+    title: "Upcoming Draft Quotes",
+    helper: "Draft quotes that Sales/SC can still edit before submitting to approval.",
+    statuses: ["Draft"],
+    emptyMessage: "No draft quotes are waiting in Upcoming.",
+  },
+  on_hold: {
+    title: "On Hold Quotes",
+    helper: "Quotes sent back for edit. Sales can update and resubmit these into approval.",
+    statuses: ["AskedForEdit"],
+    emptyMessage: "No quotes are currently on hold.",
+  },
+  cancelled: {
+    title: "Cancelled Quotes",
+    helper: "Rejected quotes stay here as read-only history for audit.",
+    statuses: ["Rejected"],
+    emptyMessage: "No cancelled quotes found.",
+  },
+};
+
+const ARCHIVE_MAIN_TABS = ["on_hold", "cancelled"];
 
 export const QuoteList = () => {
   const { currentUser } = useContext(AuthContext);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const roleQueueConfig = ROLE_QUEUE_CONFIG[currentUser?.role];
   const [quotes, setQuotes] = useState([]);
-  const [filteredQuotes, setFilteredQuotes] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState("quotes"); // "quotes" is active by default as in Figma
+  const [selectedStatuses, setSelectedStatuses] = useState([]);
+  const [activeTab, setActiveTab] = useState(roleQueueConfig ? "my_queue" : "quotes");
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
 
-  const fetchQuotes = async () => {
-    try {
-      const response = await apiService.getQuotes();
-      setQuotes(response.data);
-      setFilteredQuotes(response.data);
-    } catch (error) {
-      console.error("Error fetching quotes list:", error);
+  const availableStatuses = [
+    { value: "Draft", label: "Draft" },
+    { value: "Pending", label: "Pending HOD" },
+    { value: "Processing", label: "Pending SC" },
+    { value: "PendingApproval", label: "Pending GM" },
+    { value: "Approved", label: "Approved" },
+    { value: "Rejected", label: "Rejected" },
+    { value: "AskedForEdit", label: "Edit Required" }
+  ];
+
+  const handleStatusToggle = (statusVal) => {
+    if (selectedStatuses.includes(statusVal)) {
+      setSelectedStatuses(selectedStatuses.filter(s => s !== statusVal));
+    } else {
+      setSelectedStatuses([...selectedStatuses, statusVal]);
     }
   };
 
   useEffect(() => {
-    fetchQuotes();
+    let isMounted = true;
+
+    apiService
+      .getQuotes()
+      .then((response) => {
+        if (isMounted) {
+          setQuotes(response.data);
+        }
+      })
+      .catch((error) => {
+        console.error("Error fetching quotes list:", error);
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Filter & Search Logic
   useEffect(() => {
+    if (!location.state?.toast) return;
+
+    setToastMessage(location.state.toast);
+    navigate(location.pathname, { replace: true, state: {} });
+
+    const timeoutId = window.setTimeout(() => {
+      setToastMessage("");
+    }, 3500);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [location.pathname, location.state, navigate]);
+
+  const effectiveActiveTab =
+    activeTab === "my_queue" && !roleQueueConfig ? "quotes" : activeTab;
+  const activeTabConfig = TAB_VIEW_CONFIG[effectiveActiveTab];
+
+  const filteredQuotes = useMemo(() => {
     let result = [...quotes];
 
     // Search query filter
     if (searchQuery.trim() !== "") {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (q) =>
-          q.quoteNumber.toLowerCase().includes(query) ||
-          q.customer.companyName.toLowerCase().includes(query) ||
-          q.customer.contactName.toLowerCase().includes(query)
-      );
+      const query = searchQuery.trim().toLowerCase();
+
+      result = result.filter((q) => {
+        const quoteNumber = String(q.quoteNumber || "").toLowerCase();
+
+        const companyName = String(
+          q.companyName || q.customer?.companyName || ""
+        ).toLowerCase();
+
+        const contactName = String(
+          q.contactName || q.customer?.contactName || ""
+        ).toLowerCase();
+
+        return (
+          quoteNumber.includes(query) ||
+          companyName.includes(query) ||
+          contactName.includes(query)
+        );
+      });
+    }
+
+    // Status checkbox filter
+    if (selectedStatuses.length > 0) {
+      result = result.filter((q) => selectedStatuses.includes(q.status));
     }
 
     // Tab filter
-    if (activeTab === "active_orders") {
-      result = result.filter(
-        (q) =>
-          q.status === "Pending" ||
-          q.status === "Processing" ||
-          q.status === "PendingApproval"
-      );
-    } else if (activeTab === "quotes") {
-      // In Figma "Quotes" tab shows active/approved orders, excluding rejected/edit required which are at the bottom
-      result = result.filter(
-        (q) =>
-          q.status !== "Rejected" &&
-          q.status !== "AskedForEdit"
-      );
-    } else if (activeTab === "upcoming") {
-      result = [];
-    } else if (activeTab === "on_hold") {
-      result = [];
-    } else if (activeTab === "cancelled") {
-      result = [];
+    // If status filter is active, status filter takes priority so Rejected/Edit Required can still appear.
+    if (selectedStatuses.length === 0) {
+      if (effectiveActiveTab === "my_queue" && roleQueueConfig) {
+        result = result.filter((q) => q.status === roleQueueConfig.status);
+      } else if (activeTabConfig?.statuses) {
+        result = result.filter((q) => activeTabConfig.statuses.includes(q.status));
+      } else if (activeTabConfig?.excludeStatuses) {
+        result = result.filter(
+          (q) => !activeTabConfig.excludeStatuses.includes(q.status)
+        );
+      }
     }
 
-    setFilteredQuotes(result);
-  }, [searchQuery, activeTab, quotes]);
+    // Additional status checklist filters
+    if (selectedStatuses.length > 0) {
+      result = result.filter((q) => selectedStatuses.includes(q.status));
+    }
+
+    return result;
+  }, [searchQuery, selectedStatuses, effectiveActiveTab, quotes, roleQueueConfig, activeTabConfig]);
 
   const formatCurrency = (value) => {
     return "S$" + new Intl.NumberFormat("en-US", {
@@ -73,66 +187,101 @@ export const QuoteList = () => {
   };
 
   const formatMobileQuoteNumber = (num) => {
-    return num.replace("#", "#QT-");
-  };
-
-  const translateStatus = (status) => {
-    if (status === "Pending") return "Pending HOD";
-    if (status === "Processing") return "Pending SC";
-    if (status === "PendingApproval") return "Pending GM";
-    if (status === "AskedForEdit") return "Edit Required";
-    return status;
+    return String(num || "").replace("#", "#QT-");
   };
 
   // Separate active/approved quotes from rejected/edit-required quotes
   const activeQuotesList = filteredQuotes.filter(
     (q) => q.status !== "Rejected" && q.status !== "AskedForEdit"
   );
-  
-  const rejectedAndEditQuotes = quotes.filter(
-    (q) => q.status === "Rejected" || q.status === "AskedForEdit"
+  const showArchiveStatusesInMainGrid = ARCHIVE_MAIN_TABS.includes(effectiveActiveTab);
+  const visibleMainQuotes = showArchiveStatusesInMainGrid ? filteredQuotes : activeQuotesList;
+  const shouldShowArchiveSection = !showArchiveStatusesInMainGrid;
+
+  // Rejected section: always base on full quotes list, but apply selectedStatuses filter
+  // if user has selected Rejected/AskedForEdit statuses
+  const rejectedFilterStatuses = selectedStatuses.filter(
+    (s) => s === "Rejected" || s === "AskedForEdit"
   );
+  const rejectedAndEditQuotes = quotes.filter((q) => {
+    if (q.status !== "Rejected" && q.status !== "AskedForEdit") return false;
+    if (rejectedFilterStatuses.length > 0) {
+      return rejectedFilterStatuses.includes(q.status);
+    }
+    return true;
+  });
+
+  // Auto-open archive when user filters by Rejected or AskedForEdit
+  const autoShowArchive = rejectedFilterStatuses.length > 0;
+  const emptyMessage =
+    selectedStatuses.length > 0
+      ? "No quotes found matching the active filters."
+      : activeTabConfig?.emptyMessage || "No quotes found matching the active filters.";
 
   return (
     <div className="fade-in">
+      {toastMessage && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: "1rem",
+            right: "1rem",
+            zIndex: 600,
+            backgroundColor: "var(--success)",
+            color: "#ffffff",
+            padding: "0.8rem 1rem",
+            borderRadius: "var(--radius-sm)",
+            boxShadow: "var(--shadow-md)",
+            fontWeight: 800,
+            fontSize: "0.9rem",
+          }}
+        >
+          {toastMessage}
+        </div>
+      )}
+
       {/* Navigation Header (Trang Documents) - Figma horizontal tab layout */}
-      <div className="tabs-nav" style={{ 
-        display: "flex", 
-        gap: "2rem", 
-        borderBottom: "1px solid var(--border-color)", 
-        marginBottom: "2rem",
-        overflowX: "auto"
-      }}>
+      <div className="tabs-nav">
+        {roleQueueConfig && (
+          <button
+            className={`tab-btn ${effectiveActiveTab === "my_queue" ? "active" : ""}`}
+            onClick={() => setActiveTab("my_queue")}
+            style={{ whiteSpace: "nowrap" }}
+          >
+            {roleQueueConfig.tabLabel}
+          </button>
+        )}
         <button
-          className={`tab-btn ${activeTab === "active_orders" ? "active" : ""}`}
+          className={`tab-btn ${effectiveActiveTab === "active_orders" ? "active" : ""}`}
           onClick={() => setActiveTab("active_orders")}
           style={{ whiteSpace: "nowrap" }}
         >
           Active Orders
         </button>
         <button
-          className={`tab-btn ${activeTab === "quotes" ? "active" : ""}`}
+          className={`tab-btn ${effectiveActiveTab === "quotes" ? "active" : ""}`}
           onClick={() => setActiveTab("quotes")}
           style={{ whiteSpace: "nowrap" }}
         >
           Quotes
         </button>
         <button
-          className={`tab-btn ${activeTab === "upcoming" ? "active" : ""}`}
+          className={`tab-btn ${effectiveActiveTab === "upcoming" ? "active" : ""}`}
           onClick={() => setActiveTab("upcoming")}
           style={{ whiteSpace: "nowrap" }}
         >
           Upcoming
         </button>
         <button
-          className={`tab-btn ${activeTab === "on_hold" ? "active" : ""}`}
+          className={`tab-btn ${effectiveActiveTab === "on_hold" ? "active" : ""}`}
           onClick={() => setActiveTab("on_hold")}
           style={{ whiteSpace: "nowrap" }}
         >
           On Hold
         </button>
         <button
-          className={`tab-btn ${activeTab === "cancelled" ? "active" : ""}`}
+          className={`tab-btn ${effectiveActiveTab === "cancelled" ? "active" : ""}`}
           onClick={() => setActiveTab("cancelled")}
           style={{ whiteSpace: "nowrap" }}
         >
@@ -140,18 +289,14 @@ export const QuoteList = () => {
         </button>
       </div>
 
-      {/* Action Bar */}
-      <div style={{ 
-        display: "flex", 
-        justifyContent: "space-between", 
-        alignItems: "center", 
-        marginBottom: "2rem" 
-      }} className="action-bar-wrapper">
-        <h2 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-          Quotes List
+      <div className="action-bar-wrapper">
+        <h2 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text-primary)", margin: 0 }} className="action-bar-title">
+          {effectiveActiveTab === "my_queue" && roleQueueConfig
+            ? roleQueueConfig.title
+            : activeTabConfig?.title || "Quotes List"}
         </h2>
-        
-        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+
+        <div className="action-bar-actions">
           {/* Search Input */}
           <div style={{ position: "relative", width: "240px" }}>
             <input
@@ -179,51 +324,165 @@ export const QuoteList = () => {
           </div>
 
           {/* Filter Button */}
-          <button className="btn btn-secondary" style={{ height: "38px", padding: "0 1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <button
+            className={`btn ${showFilterPanel || selectedStatuses.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowFilterPanel(!showFilterPanel)}
+            style={{ height: "38px", padding: "0 1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
             </svg>
             Filter
+            {selectedStatuses.length > 0 && (
+              <span style={{ fontSize: "0.75rem", fontWeight: 800 }}>
+                ({selectedStatuses.length})
+              </span>
+            )}
           </button>
 
           {/* New Quote Button */}
-          <Link to="/quotes/new" className="btn btn-primary" style={{ height: "38px", padding: "0 1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            New Quote
-          </Link>
+          {currentUser?.role === "Sales" && (
+            <Link to="/quotes/new" className="btn btn-primary" style={{ height: "38px", padding: "0 1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              New Quote
+            </Link>
+          )}
         </div>
       </div>
 
+      {/* Filter Panel */}
+      {showFilterPanel && (
+        <div className="card fade-in filter-status-panel">
+          <div style={{ textAlign: "left" }}>
+            <h4 style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--text-primary)", marginBottom: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+              Filter by Status
+            </h4>
+            <div className="filter-status-grid">
+              {availableStatuses.map((st) => {
+                const isChecked = selectedStatuses.includes(st.value);
+                return (
+                  <label 
+                    key={st.value} 
+                    style={{ 
+                      display: "flex", 
+                      alignItems: "center", 
+                      gap: "0.5rem", 
+                      cursor: "pointer", 
+                      padding: "0.4rem 0.6rem",
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: isChecked ? "rgba(0, 51, 102, 0.05)" : "transparent",
+                      transition: "all 0.2s ease"
+                    }}
+                  >
+                    <input 
+                      type="checkbox" 
+                      checked={isChecked}
+                      onChange={() => handleStatusToggle(st.value)}
+                      style={{ 
+                        width: "16px", 
+                        height: "16px", 
+                        accentColor: "var(--primary)",
+                        cursor: "pointer",
+                        margin: 0
+                      }}
+                    />
+                    <StatusBadge status={st.value} />
+                  </label>
+                );
+              })}
+            </div>
+
+            {/* Action Buttons */}
+            <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.5rem", borderTop: "1px solid var(--border-color)", paddingTop: "1.25rem" }}>
+              <button 
+                className="btn btn-secondary" 
+                onClick={() => setSelectedStatuses([])}
+                style={{ height: "38px", flex: 1, fontSize: "0.85rem" }}
+                disabled={selectedStatuses.length === 0}
+              >
+                Reset All
+              </button>
+              <button 
+                className="btn btn-primary" 
+                onClick={() => setShowFilterPanel(false)}
+                style={{ height: "38px", flex: 1, fontSize: "0.85rem" }}
+              >
+                Apply & Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {effectiveActiveTab === "my_queue" && roleQueueConfig && selectedStatuses.length === 0 && (
+        <div
+          className="card"
+          style={{
+            marginBottom: "1.5rem",
+            padding: "1rem 1.25rem",
+            borderLeft: "4px solid var(--primary)",
+            textAlign: "left",
+          }}
+        >
+          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: 700 }}>
+            {roleQueueConfig.helper}
+          </div>
+        </div>
+      )}
+
+      {effectiveActiveTab !== "my_queue" && activeTabConfig?.helper && selectedStatuses.length === 0 && (
+        <div
+          className="card"
+          style={{
+            marginBottom: "1.5rem",
+            padding: "1rem 1.25rem",
+            borderLeft: "4px solid var(--primary)",
+            textAlign: "left",
+          }}
+        >
+          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: 700 }}>
+            {activeTabConfig.helper}
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area */}
-      {filteredQuotes.length === 0 ? (
+      {visibleMainQuotes.length === 0 ? (
         <div className="card" style={{ padding: "4rem", textAlign: "center", color: "var(--text-secondary)" }}>
-          No quotes found matching the active filters.
+          {emptyMessage}
         </div>
       ) : (
         <>
           {/* Desktop Cards Grid View */}
           <div className="desktop-quotes-grid">
-            {activeQuotesList.map((q) => {
-              const subtotal = q.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
+            {visibleMainQuotes.map((q) => {
+              const items = Array.isArray(q.items) ? q.items : [];
+              const latestLog = Array.isArray(q.history) ? q.history[q.history.length - 1] : null;
+              const isArchiveStatus = q.status === "Rejected" || q.status === "AskedForEdit";
+              const subtotal = items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
               const discount = subtotal * 0.05;
               const tax = (subtotal - discount) * 0.1;
               const total = subtotal - discount + tax;
 
               return (
-                <div key={q.id} className="desktop-quote-card fade-in">
+                <div
+                  key={q.id}
+                  className="desktop-quote-card fade-in"
+                  style={isArchiveStatus ? { borderTop: q.status === "AskedForEdit" ? "4px solid var(--warning)" : "4px solid var(--danger)" } : undefined}
+                >
                   <div className="desktop-quote-card-header">
                     <span>{new Date(q.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
-                    <span className={`status-badge status-${q.status}`}>
-                      {translateStatus(q.status)}
-                    </span>
+                    <StatusBadge status={q.status} />
                   </div>
 
                   <div className="desktop-quote-card-title-row">
                     <div className="desktop-quote-card-id">{q.quoteNumber}</div>
-                    <div className="desktop-quote-card-customer">{q.customer.companyName}</div>
+                    <div className="desktop-quote-card-customer">
+                      {q.customer?.companyName || q.companyName || "N/A"}
+                    </div>
                   </div>
 
                   <div className="desktop-quote-card-specs">
@@ -241,6 +500,12 @@ export const QuoteList = () => {
                     </div>
                   </div>
 
+                  {isArchiveStatus && latestLog?.note && (
+                    <div style={{ fontSize: "0.8rem", fontStyle: "italic", color: "var(--text-secondary)", marginTop: "0.5rem", padding: "0.5rem", backgroundColor: "var(--bg-app)", borderRadius: "var(--radius-sm)", borderLeft: q.status === "AskedForEdit" ? "3px solid var(--warning)" : "3px solid var(--danger)", textAlign: "left" }}>
+                      Reason: "{latestLog.note}"
+                    </div>
+                  )}
+
                   <div className="desktop-quote-card-footer">
                     <div className="desktop-quote-card-total-group">
                       <span className="desktop-quote-card-total-label">Total Quote:</span>
@@ -250,9 +515,9 @@ export const QuoteList = () => {
                       <Link to={`/quotes/${q.id}`} className="btn btn-secondary btn-sm" style={{ padding: "0.45rem 1rem" }}>
                         View Details
                       </Link>
-                      {currentUser.role === "Sales" && (q.status === "Draft" || q.status === "AskedForEdit") && (
+                      {currentUser?.role === "Sales" && (q.status === "Draft" || q.status === "AskedForEdit") && (
                         <Link to={`/quotes/edit/${q.id}`} className="btn btn-primary btn-sm" style={{ padding: "0.45rem 1rem" }}>
-                          Edit
+                          {q.status === "AskedForEdit" ? "Resubmit" : "Edit"}
                         </Link>
                       )}
                     </div>
@@ -264,8 +529,11 @@ export const QuoteList = () => {
 
           {/* Mobile Stacked Card View */}
           <div className="mobile-quotes-list">
-            {filteredQuotes.map((q) => {
-              const subtotal = q.items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
+            {visibleMainQuotes.map((q) => {
+              const items = Array.isArray(q.items) ? q.items : [];
+              const latestLog = Array.isArray(q.history) ? q.history[q.history.length - 1] : null;
+              const isArchiveStatus = q.status === "Rejected" || q.status === "AskedForEdit";
+              const subtotal = items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
               const discount = subtotal * 0.05;
               const tax = (subtotal - discount) * 0.1;
               const total = subtotal - discount + tax;
@@ -274,18 +542,20 @@ export const QuoteList = () => {
                 <div key={q.id} className="mobile-quote-card fade-in">
                   <div className="mobile-quote-card-header">
                     <span>{new Date(q.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
-                    <span className={`status-badge status-${q.status}`}>
-                      {q.status === "Pending" ? "Pending" : 
-                       q.status === "Processing" ? "Active" :
-                       q.status === "PendingApproval" ? "Active" : 
-                       q.status === "Approved" ? "Active" : 
-                       q.status === "AskedForEdit" ? "Edit Req" : q.status}
-                    </span>
+                    <StatusBadge status={q.status}>
+                      {q.status === "Pending" ? "Pending" :
+                        q.status === "Processing" ? "Active" :
+                          q.status === "PendingApproval" ? "Active" :
+                            q.status === "Approved" ? "Active" :
+                              q.status === "AskedForEdit" ? "Edit Req" : q.status}
+                    </StatusBadge>
                   </div>
-                  
+
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                     <div className="mobile-quote-card-id">{formatMobileQuoteNumber(q.quoteNumber)}</div>
-                    <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-secondary)" }}>{q.customer.companyName}</div>
+                    <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-secondary)" }}>
+                      {q.customer?.companyName || q.companyName || "N/A"}
+                    </div>
                   </div>
 
                   <div className="mobile-quote-card-specs">
@@ -308,13 +578,19 @@ export const QuoteList = () => {
                     <span className="mobile-quote-card-total-value">{formatCurrency(total)}</span>
                   </div>
 
+                  {isArchiveStatus && latestLog?.note && (
+                    <div style={{ fontSize: "0.8rem", fontStyle: "italic", color: "var(--text-secondary)", padding: "0.5rem", backgroundColor: "var(--bg-app)", borderRadius: "var(--radius-sm)", borderLeft: q.status === "AskedForEdit" ? "3px solid var(--warning)" : "3px solid var(--danger)", textAlign: "left" }}>
+                      Reason: "{latestLog.note}"
+                    </div>
+                  )}
+
                   <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.25rem" }}>
                     <Link to={`/quotes/${q.id}`} className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
                       Details
                     </Link>
-                    {currentUser.role === "Sales" && (q.status === "Draft" || q.status === "AskedForEdit") && (
+                    {currentUser?.role === "Sales" && (q.status === "Draft" || q.status === "AskedForEdit") && (
                       <Link to={`/quotes/edit/${q.id}`} className="btn btn-primary btn-sm" style={{ flex: 1 }}>
-                        Edit
+                        {q.status === "AskedForEdit" ? "Resubmit" : "Edit"}
                       </Link>
                     )}
                   </div>
@@ -326,105 +602,99 @@ export const QuoteList = () => {
       )}
 
       {/* Rejected Quotes Section */}
+      {shouldShowArchiveSection && (
       <div style={{ marginTop: "3.5rem", textAlign: "left" }} className="rejected-section-wrapper">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
           <h3 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
-            Rejected Quotes
+            Rejected & Edit Required Quotes
+            {rejectedFilterStatuses.length > 0 && (
+              <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-secondary)", marginLeft: "0.5rem" }}>
+                ({rejectedAndEditQuotes.length} filtered)
+              </span>
+            )}
           </h3>
-          <a 
-            href="#" 
-            onClick={(e) => e.preventDefault()} 
+          <a
+            href="#"
+            onClick={(e) => { e.preventDefault(); setShowArchive(!showArchive); }}
             style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--primary)", textDecoration: "none" }}
           >
-            View Archive
+            {(showArchive || autoShowArchive) ? "Hide Archive" : "View Archive"}
           </a>
         </div>
 
-        {rejectedAndEditQuotes.length === 0 ? (
-          <div className="card" style={{ padding: "2.5rem", textAlign: "center", color: "var(--text-secondary)" }}>
-            No rejected or changes-requested quotes in the archive queue.
-          </div>
-        ) : (
-          <div className="rejected-quotes-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "1.5rem" }}>
-            {rejectedAndEditQuotes.map((q) => {
-              const latestLog = q.history[q.history.length - 1];
-              const isEdit = q.status === "AskedForEdit";
-              
-              return (
-                <div key={q.id} className="desktop-quote-card fade-in" style={{ borderTop: isEdit ? "4px solid var(--warning)" : "4px solid var(--danger)", padding: "1.25rem" }}>
-                  <div className="desktop-quote-card-header">
-                    <span>Date: {new Date(q.createdAt).toLocaleDateString("en-GB")} | ID: {q.quoteNumber}</span>
-                    <span className={`status-badge status-${q.status}`}>
-                      {isEdit ? "Edit Required" : "Rejected"}
-                    </span>
-                  </div>
+        {(showArchive || autoShowArchive) && (
+          rejectedAndEditQuotes.length === 0 ? (
+            <div className="card" style={{ padding: "2.5rem", textAlign: "center", color: "var(--text-secondary)" }}>
+              No rejected or changes-requested quotes in the archive queue.
+            </div>
+          ) : (
+            <div className="rejected-quotes-grid">
+              {rejectedAndEditQuotes.map((q) => {
+                const latestLog = Array.isArray(q.history) ? q.history[q.history.length - 1] : null;
+                const isEdit = q.status === "AskedForEdit";
+                const items = Array.isArray(q.items) ? q.items : [];
+                const subtotal = items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
+                const discount = subtotal * 0.05;
+                const tax = (subtotal - discount) * 0.1;
+                const total = subtotal - discount + tax;
 
-                  <div className="desktop-quote-card-title-row">
-                    <div className="desktop-quote-card-id" style={{ fontSize: "1.1rem" }}>
-                      {isEdit ? "Asked for edit" : latestLog?.note || "Budget Constraint"}
+                return (
+                  <div key={q.id} className="desktop-quote-card fade-in" style={{ borderTop: isEdit ? "4px solid var(--warning)" : "4px solid var(--danger)" }}>
+                    <div className="desktop-quote-card-header">
+                      <span>{new Date(q.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
+                      <StatusBadge status={q.status} />
                     </div>
-                  </div>
 
-                  {/* Horizontal Border Tags */}
-                  <div style={{ 
-                    display: "flex", 
-                    flexWrap: "wrap", 
-                    gap: "0.5rem", 
-                    padding: "0.75rem 0", 
-                    borderTop: "1px solid var(--border-color)", 
-                    borderBottom: "1px solid var(--border-color)", 
-                    margin: "0.5rem 0" 
-                  }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", backgroundColor: "var(--bg-app)", padding: "0.25rem 0.5rem", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", fontWeight: 700 }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-                      </svg>
-                      {q.boxStyle || "Corrugated"}
+                    <div className="desktop-quote-card-title-row">
+                      <div className="desktop-quote-card-id">{q.quoteNumber}</div>
+                      <div className="desktop-quote-card-customer">{q.customer?.companyName || q.companyName || "N/A"}</div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", backgroundColor: "var(--bg-app)", padding: "0.25rem 0.5rem", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", fontWeight: 700 }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                      </svg>
-                      {q.type || "RSC"}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", backgroundColor: "var(--bg-app)", padding: "0.25rem 0.5rem", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", fontWeight: 700 }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <line x1="4" y1="9" x2="20" y2="9"></line>
-                        <line x1="4" y1="15" x2="20" y2="15"></line>
-                        <line x1="10" y1="3" x2="8" y2="21"></line>
-                        <line x1="16" y1="3" x2="14" y2="21"></line>
-                      </svg>
-                      {q.fluteType || "B"}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "4px", backgroundColor: "var(--bg-app)", padding: "0.25rem 0.5rem", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", fontWeight: 700 }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                      </svg>
-                      {q.moq || "3k"}
-                    </div>
-                  </div>
 
-                  {latestLog?.note && (
-                    <p style={{ fontSize: "0.8rem", fontStyle: "italic", margin: "0.5rem 0 1rem 0", color: "var(--text-secondary)" }}>
-                      "{latestLog.note}"
-                    </p>
-                  )}
+                    <div className="desktop-quote-card-specs">
+                      <div className="desktop-quote-card-spec-item">
+                        <span className="desktop-quote-card-spec-label">Box Style</span>
+                        <span className="desktop-quote-card-spec-value">{q.boxStyle || "Corrugated"}</span>
+                      </div>
+                      <div className="desktop-quote-card-spec-item">
+                        <span className="desktop-quote-card-spec-label">Flute</span>
+                        <span className="desktop-quote-card-spec-value" style={{ fontSize: "0.75rem" }}>{q.fluteType || "B"}</span>
+                      </div>
+                      <div className="desktop-quote-card-spec-item">
+                        <span className="desktop-quote-card-spec-label">MOQ</span>
+                        <span className="desktop-quote-card-spec-value">{q.moq || "5k"}</span>
+                      </div>
+                    </div>
 
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "auto" }}>
-                    <Link to={`/quotes/${q.id}`} className="btn btn-secondary btn-sm">Details</Link>
-                    {currentUser.role === "Sales" && (
-                      <Link to={`/quotes/edit/${q.id}`} className="btn btn-primary btn-sm">Resubmit</Link>
+                    {latestLog?.note && (
+                      <div style={{ fontSize: "0.8rem", fontStyle: "italic", color: "var(--text-secondary)", marginTop: "0.5rem", padding: "0.5rem", backgroundColor: "var(--bg-app)", borderRadius: "var(--radius-sm)", borderLeft: isEdit ? "3px solid var(--warning)" : "3px solid var(--danger)", textAlign: "left" }}>
+                        Reason: "{latestLog.note}"
+                      </div>
                     )}
+
+                    <div className="desktop-quote-card-footer">
+                      <div className="desktop-quote-card-total-group">
+                        <span className="desktop-quote-card-total-label">Total Quote:</span>
+                        <span className="desktop-quote-card-total-value">{formatCurrency(total)}</span>
+                      </div>
+                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                        <Link to={`/quotes/${q.id}`} className="btn btn-secondary btn-sm" style={{ padding: "0.45rem 1rem" }}>
+                          Details
+                        </Link>
+                        {currentUser?.role === "Sales" && isEdit && (
+                          <Link to={`/quotes/edit/${q.id}`} className="btn btn-primary btn-sm" style={{ padding: "0.45rem 1rem" }}>
+                            Resubmit
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )
         )}
       </div>
+      )}
     </div>
   );
 };

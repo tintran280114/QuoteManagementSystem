@@ -1,6 +1,7 @@
-import React, { useContext } from "react";
+import { useContext } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider, AuthContext } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { AuthContext } from "./context/auth-context";
 import Layout from "./components/Layout";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
@@ -21,6 +22,24 @@ const ProtectedRoute = ({ children }) => {
 
   if (!currentUser) {
     return <Navigate to="/login" replace />;
+  }
+
+  return children;
+};
+
+const RoleProtectedRoute = ({ children, allowedRoles }) => {
+  const { currentUser, loading } = useContext(AuthContext);
+
+  if (loading) {
+    return <div style={{ padding: "3rem", textAlign: "center" }}>Loading System...</div>;
+  }
+
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!allowedRoles.includes(currentUser.role)) {
+    return <Navigate to="/quotes" replace />;
   }
 
   return children;
@@ -49,8 +68,22 @@ function App() {
 
             {/* Quotes Routing */}
             <Route path="quotes" element={<QuoteList />} />
-            <Route path="quotes/new" element={<QuoteForm />} />
-            <Route path="quotes/edit/:id" element={<QuoteForm />} />
+            <Route
+              path="quotes/new"
+              element={
+                <RoleProtectedRoute allowedRoles={["Sales"]}>
+                  <QuoteForm />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="quotes/edit/:id"
+              element={
+                <RoleProtectedRoute allowedRoles={["Sales"]}>
+                  <QuoteForm />
+                </RoleProtectedRoute>
+              }
+            />
             <Route path="quotes/:id" element={<QuoteDetail />} />
             <Route path="orders/preview/:quoteId" element={<OrderFormPreview />} />
             
