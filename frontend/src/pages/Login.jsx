@@ -2,6 +2,7 @@ import { useState, useContext, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import apiService from "../services/api";
+import ambLogo from "../assets/amb-logo.png";
 
 // Icons for Quick Selector Cards
 const UserIcon = () => (
@@ -167,20 +168,17 @@ export const Login = () => {
 
   return (
     <div className="login-split-container fade-in">
-      {/* Left pane: Warehouse blueprint backdrop with translucent text card */}
+      {/* Left pane: AMB-inspired packaging hero */}
       <div className="login-left-pane">
         <div className="login-brand-card">
-          <div style={{ marginBottom: "2rem" }}>
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#799dd6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="22" y1="10" x2="2" y2="10"></line>
-              <path d="M12 22V2l10 8H2z"></path>
-            </svg>
+          <div className="login-hero-logo-mark">
+            <img src={ambLogo} alt="AMB Packaging" />
           </div>
           <h1 className="login-brand-title" style={{ color: "white" }}>
-            Optimizing Packaging<br />Operations Globally.
+            The No.1 Manufacturer & Supplier for Corrugated Packaging Solutions in Singapore
           </h1>
           <p className="login-brand-desc">
-            Streamline your quoting process, manage complex orders, and track real-time inventory with the enterprise-grade management suite.
+            Streamline packaging quotations, manage complex orders, and keep customer-ready pricing moving with clarity.
           </p>
         </div>
       </div>
@@ -189,10 +187,7 @@ export const Login = () => {
       <div className="login-right-pane">
         {/* Top Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="22" y1="10" x2="2" y2="10"></line>
-            <path d="M12 22V2l10 8H2z"></path>
-          </svg>
+          <img className="login-header-logo" src={ambLogo} alt="AMB Packaging" />
           <div>
             <h2 style={{ fontSize: "1.15rem", fontWeight: 800, color: "#001e40", margin: 0, lineHeight: 1.1 }}>AMB PACKAGING</h2>
             <p style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>

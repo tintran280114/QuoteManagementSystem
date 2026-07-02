@@ -156,7 +156,7 @@ export const Dashboard = () => {
 
       {/* Active Quotes Layout */}
       <div style={{ textAlign: "left", marginBottom: "3rem" }}>
-        <div style={{ display: "flex", justifyContext: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+        <div className="section-title-row">
           <h2>Quotes List</h2>
           <Link to="/quotes" className="btn btn-secondary btn-sm">View All</Link>
         </div>
