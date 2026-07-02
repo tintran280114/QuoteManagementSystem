@@ -225,6 +225,15 @@ const normalizeQuote = (quote) => {
   if (!quote) return null;
 
   const customer = normalizeCustomer(quote.customer || quote.customerId);
+  const clientDetails = normalizeClientDetails(quote.clientDetails || {}, customer);
+  const displayCustomer = {
+    ...customer,
+    companyName: clientDetails.companyName || customer.companyName,
+    contactName: clientDetails.contactPerson || customer.contactName,
+    email: clientDetails.email || customer.email,
+    phone: clientDetails.phoneNumber || customer.phone,
+    address: clientDetails.companyAddress || customer.address,
+  };
   const createdBy = normalizeUser(quote.createdBy);
   const items =
     Array.isArray(quote.items) && quote.items.length > 0
@@ -250,9 +259,9 @@ const normalizeQuote = (quote) => {
     ...quote,
     id: String(quote.id || quote._id || ""),
     quoteNumber: quote.quoteNumber,
-    customer,
+    customer: displayCustomer,
     customerId: customer.id,
-    clientDetails: normalizeClientDetails(quote.clientDetails || {}, customer),
+    clientDetails,
     status: quote.status || "Draft",
     statusLabel: quote.statusLabel || (quote.status === "Approved" ? "Active" : quote.status),
     boxStyle: items[0]?.boxStyle || quote.boxStyle || quote.parameters?.boxStyle || "Corrugated",

@@ -14,6 +14,8 @@ const PARAMETER_KEYS = [
   "moq",
 ];
 
+const MANUAL_CUSTOMER_VALUE = "__manual__";
+
 const CLIENT_FIELDS = [
   { key: "companyName", label: "Company Name", placeholder: "Enter company name" },
   { key: "companyAddress", label: "Company Address", placeholder: "Enter company address", multiline: true },
@@ -142,13 +144,18 @@ const buildClientDetailsFromCustomer = (customer) => ({
 });
 
 const buildItemName = (item) =>
-  `${item.boxStyle || "Corrugated"} ${item.type || "RSC"} carton (${item.dimension || "ID"}, ${item.fluteType || "B"})`;
+  PARAMETER_KEYS.some((key) => String(item[key] || "").trim())
+    ? `${item.boxStyle || "Corrugated"} ${item.type || "RSC"} carton (${item.dimension || "ID"}, ${item.fluteType || "B"})`
+    : "New SKU";
 
-const buildDefaultQuoteItem = (fieldDefaults) => ({
+const buildDefaultQuoteItem = (fieldDefaults = {}, useDefaults = true) => ({
   id: `sku-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-  ...fieldDefaults,
-  quantity: getMoqQuantity(fieldDefaults.moq),
-  name: buildItemName(fieldDefaults),
+  ...PARAMETER_KEYS.reduce((accumulator, key) => {
+    accumulator[key] = useDefaults ? fieldDefaults[key] || "" : "";
+    return accumulator;
+  }, {}),
+  quantity: useDefaults && fieldDefaults.moq ? getMoqQuantity(fieldDefaults.moq) : "",
+  name: useDefaults ? buildItemName(fieldDefaults) : "New SKU",
 });
 
 const getCalculatedUnitPrice = (item) => {
@@ -194,7 +201,7 @@ export const QuoteForm = () => {
   const [customers, setCustomers] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [quoteNumber, setQuoteNumber] = useState("");
-  const [formTab, setFormTab] = useState("parameters");
+  const [formTab, setFormTab] = useState("client");
   const [setup, setSetup] = useState({ discountRate: 5, taxRate: 10 });
   const [parameterFields, setParameterFields] = useState([]);
   const [quoteItems, setQuoteItems] = useState([]);
@@ -231,7 +238,7 @@ export const QuoteForm = () => {
           }
 
           setQuoteNumber(quote.quoteNumber);
-          setSelectedCustomerId(quote.customer?.id || nextCustomers[0]?.id || "");
+          setSelectedCustomerId(quote.customer?.id || MANUAL_CUSTOMER_VALUE);
           setClientDetails(
             quote.clientDetails || buildClientDetailsFromCustomer(nextCustomers.find((item) => item.id === quote.customer?.id))
           );
@@ -239,12 +246,11 @@ export const QuoteForm = () => {
         } else {
           const quoteResponse = await apiService.getQuotes();
           const nextQuoteCount = (quoteResponse.data || []).length + 1;
-          const defaultCustomer = nextCustomers[0] || null;
 
           setQuoteNumber(`#12${String(nextQuoteCount).padStart(3, "0")}`);
-          setSelectedCustomerId(defaultCustomer?.id || "");
-          setClientDetails(buildClientDetailsFromCustomer(defaultCustomer));
-          setQuoteItems([buildDefaultQuoteItem(fieldDefaults)]);
+          setSelectedCustomerId(MANUAL_CUSTOMER_VALUE);
+          setClientDetails(buildClientDetailsFromCustomer(null));
+          setQuoteItems([buildDefaultQuoteItem(fieldDefaults, false)]);
         }
       } catch (error) {
         console.error("Error loading form data:", error);
@@ -304,6 +310,11 @@ export const QuoteForm = () => {
 
   const handleCustomerChange = (customerId) => {
     setSelectedCustomerId(customerId);
+    if (customerId === MANUAL_CUSTOMER_VALUE) {
+      setClientDetails(buildClientDetailsFromCustomer(null));
+      return;
+    }
+
     const matchedCustomer = customers.find((customer) => customer.id === customerId);
     setClientDetails(buildClientDetailsFromCustomer(matchedCustomer));
   };
@@ -342,7 +353,7 @@ export const QuoteForm = () => {
 
   const addSkuRow = () => {
     const fieldDefaults = buildFieldDefaults({}, parameterFields);
-    setQuoteItems((currentItems) => [...currentItems, buildDefaultQuoteItem(fieldDefaults)]);
+    setQuoteItems((currentItems) => [...currentItems, buildDefaultQuoteItem(fieldDefaults, false)]);
   };
 
   const removeSkuRow = (itemId) => {
@@ -371,7 +382,7 @@ export const QuoteForm = () => {
     const hasItemErrors = itemErrors.some((entry) => Object.values(entry).some(Boolean));
 
     return {
-      isValid: !(hasClientErrors || hasItemErrors || !selectedCustomerId),
+      isValid: !(hasClientErrors || hasItemErrors),
       hasClientErrors,
     };
   };
@@ -384,14 +395,19 @@ export const QuoteForm = () => {
   const handleSave = async (status) => {
     const { isValid, hasClientErrors } = validateForm();
 
-    if (!selectedCustomerId) {
-      alert("Please select a customer.");
-      setFormTab("client");
+    if (!isValid) {
+      setFormTab(hasClientErrors ? "client" : "parameters");
       return;
     }
 
-    if (!isValid) {
-      setFormTab(hasClientErrors ? "client" : "parameters");
+    const payloadCustomerId =
+      selectedCustomerId && selectedCustomerId !== MANUAL_CUSTOMER_VALUE
+        ? selectedCustomerId
+        : customers[0]?.id || "";
+
+    if (!payloadCustomerId) {
+      alert("At least one customer master record is required before a quote can be saved.");
+      setFormTab("client");
       return;
     }
 
@@ -412,7 +428,7 @@ export const QuoteForm = () => {
     const leadItem = items[0];
     const payload = {
       quoteNumber,
-      customerId: selectedCustomerId,
+      customerId: payloadCustomerId,
       clientDetails,
       boxStyle: leadItem.boxStyle,
       type: leadItem.type,
@@ -763,6 +779,7 @@ export const QuoteForm = () => {
                   value={selectedCustomerId}
                   onChange={(event) => handleCustomerChange(event.target.value)}
                 >
+                  <option value={MANUAL_CUSTOMER_VALUE}>Manual / new client</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customer.companyName}
@@ -771,7 +788,7 @@ export const QuoteForm = () => {
                 </select>
               </div>
 
-              {selectedCustomer && (
+              {selectedCustomer ? (
                 <div
                   style={{
                     backgroundColor: "var(--bg-app)",
@@ -782,6 +799,18 @@ export const QuoteForm = () => {
                   }}
                 >
                   Prefilled from customer master. You can edit the quote snapshot directly here.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    backgroundColor: "var(--bg-app)",
+                    padding: "0.9rem 1rem",
+                    borderRadius: "var(--radius-md)",
+                    fontSize: "0.8rem",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  Start from a blank client form, or choose an existing customer to autofill these fields.
                 </div>
               )}
 
@@ -877,6 +906,7 @@ export const QuoteForm = () => {
                               boxShadow: hasError ? "0 0 0 1px var(--danger)" : undefined,
                             }}
                           >
+                            <option value="">Select {field.label}</option>
                             {fieldOptions.map((option) => (
                               <option key={`${field.key}-${option.value}`} value={option.value}>
                                 {option.label}
